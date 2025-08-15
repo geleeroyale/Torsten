@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Torsion Spring Calculator + 2D CAD Viewer</title>
+<style>
+  :root { --bg:#0b0c0f; --panel:#151821; --ink:#e8ecf1; --muted:#a7b0bf; --accent:#63e; --bad:#ff5a67; --warn:#ffbd2e; --good:#2ecc71; --grid:#232736; --gridBold:#2d3245; }
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;}
+  header{padding:18px 20px;border-bottom:1px solid #222531;}
+  h1{margin:0;font-size:20px;letter-spacing:.2px}
+  .app{display:grid;gap:14px;grid-template-columns: 1.1fr 1fr; padding:16px 20px;}
+  .card{background:var(--panel);border:1px solid #222531;border-radius:10px;padding:16px;}
+  .card h2{margin:.1rem 0 1rem;font-size:16px;color:#cfd8e7}
+  .card.wide{grid-column:1 / -1}
+  .grid{display:grid;gap:10px;grid-template-columns: repeat(12,1fr);}
+  .grid > label{grid-column: span 6; display:flex; flex-direction:column; gap:6px; color:var(--muted); font-size:13px}
+  .grid > label.wide{grid-column: span 12;}
+  input, select, button{padding:10px 12px;border-radius:8px;border:1px solid #2a2f3d;background:#0f121a;color:var(--ink);font-size:14px;outline:none}
+  input:focus, select:focus, button:focus{border-color:#3b4f9b; box-shadow:0 0 0 3px rgba(99,102,241,.2)}
+  button{cursor:pointer}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .units{display:flex;gap:8px}
+  .units button{padding:8px 10px}
+  .units button.active{border-color:var(--accent)}
+  .hint{color:var(--muted);font-size:12px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid #2a2f3d;background:#0f121a;margin-left:8px}
+  .badge.good{border-color:rgba(46,204,113,.4);color:var(--good)}
+  .badge.warn{border-color:rgba(255,189,46,.45);color:var(--warn)}
+  .badge.bad{border-color:rgba(255,90,103,.45);color:var(--bad)}
+  .kpi{display:grid;grid-template-columns: repeat(2,minmax(0,1fr)); gap:12px}
+  .kpi .box{background:#0f121a;border:1px solid #2a2f3d;border-radius:10px;padding:12px}
+  .kpi .box .label{color:var(--muted);font-size:12px}
+  .kpi .box .val{font-size:20px;margin-top:4px}
+  footer{padding:14px 20px;color:#93a1b5;font-size:12px}
+  .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace}
+  .split{display:grid;grid-template-columns: 1fr 1fr;gap:12px}
+  #viewer{width:100%;height:480px;border-radius:10px;border:1px solid #2a2f3d;background:#0b0c0f;position:relative;overflow:hidden}
+  #viewer .toolbar{position:absolute;right:8px;top:8px;display:flex;gap:8px}
+  #viewer .toolbar button{background:#141827}
+  #viewer .legend{position:absolute;left:8px;bottom:8px;color:#a7b0bf;font-size:12px;padding:6px 8px;border:1px solid #2a2f3d;border-radius:8px;background:#0f121a}
+  @media (max-width: 980px){ .app{grid-template-columns: 1fr;} }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Helical Torsion Spring Calculator <span class="badge">2D CAD view</span></h1>
+  </header>
+
+  <main class="app">
+    <section class="card">
+      <h2>Inputs</h2>
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <div class="row">
+          <span class="hint">Unit system</span>
+          <div class="units" id="unitButtons">
+            <button type="button" data-unit="si" class="active">SI (mm, N·mm, MPa, GPa)</button>
+            <button type="button" data-unit="imp">Imperial (in, lbf·in, ksi, Mpsi)</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="hint">Material</span>
+          <select id="material">
+            <option value="custom">Custom (edit E)</option>
+            <option value="music">Spring steel / Music wire</option>
+            <option value="stainless">Stainless (AISI 302/304)</option>
+            <option value="oiltempered">Oil-tempered wire</option>
+            <option value="phosbronze">Phosphor bronze</option>
+            <option value="beryllium">Beryllium copper</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <label>
+          Wire diameter d
+          <input id="d" type="number" step="any" min="0" placeholder="e.g., 1.2" />
+          <span class="hint" id="dUnit">mm</span>
+        </label>
+
+        <label>
+          Mean coil diameter D
+          <input id="D" type="number" step="any" min="0" placeholder="e.g., 12" />
+          <span class="hint" id="DUnit">mm</span>
+        </label>
+
+        <label>
+          Active coils N
+          <input id="N" type="number" step="0.01" min="0.5" placeholder="e.g., 8" />
+        </label>
+
+        <label>
+          Young’s modulus E
+          <input id="E" type="number" step="any" min="0" placeholder="auto from material" />
+          <span class="hint" id="EUnit">GPa</span>
+        </label>
+
+        <label>
+          Target angle θ
+          <input id="theta" type="number" step="any" min="0" placeholder="e.g., 90" />
+          <span class="hint">degrees (°)</span>
+        </label>
+
+        <label>
+          (Optional) Target torque M (overrides θ if entered)
+          <input id="torqueIn" type="number" step="any" min="0" placeholder="leave empty to compute from θ">
+          <span class="hint" id="MUnit">N·mm</span>
+        </label>
+
+        <label>
+          Arm length a₁
+          <input id="a1" type="number" step="any" min="0" placeholder="default 1.5·D">
+          <span class="hint" id="a1Unit">mm</span>
+        </label>
+
+        <label>
+          Arm length a₂
+          <input id="a2" type="number" step="any" min="0" placeholder="default 1.5·D">
+          <span class="hint" id="a2Unit">mm</span>
+        </label>
+
+        <label>
+          Pitch per turn p (visual)
+          <input id="pitch" type="number" step="any" min="0" placeholder="default 0.2·d">
+          <span class="hint" id="pitchUnit">mm/turn</span>
+        </label>
+
+        <label>
+          Arm angle Δ (visual)
+          <input id="thetaVis" type="number" step="any" min="-1440" max="1440" placeholder="e.g., 90">
+          <span class="hint">degrees (relative to a₁)</span>
+        </label>
+
+        <label class="wide">
+          Quick helpers
+          <div class="row">
+            <input id="ODin" type="number" step="any" placeholder="OD" style="width:120px">
+            <button type="button" id="toDfromOD">Set D = OD − d</button>
+            <input id="IDin" type="number" step="any" placeholder="ID" style="width:120px;margin-left:8px">
+            <button type="button" id="toDfromID">Set D = ID + d</button>
+            <span class="hint">D (mean) = OD − d = ID + d</span>
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Results</h2>
+      <div class="kpi">
+        <div class="box">
+          <div class="label">Spring index C = D/d</div>
+          <div class="val mono" id="C">—</div>
+          <div class="hint" id="CWarn"></div>
+        </div>
+        <div class="box">
+          <div class="label">Angular rate (per 360°)</div>
+          <div class="val mono" id="k360">—</div>
+          <div class="hint" id="k360u">N·mm / turn</div>
+        </div>
+        <div class="box">
+          <div class="label">Angular rate (per degree)</div>
+          <div class="val mono" id="kdeg">—</div>
+          <div class="hint" id="kdegu">N·mm / deg</div>
+        </div>
+        <div class="box">
+          <div class="label">Angular rate (per rad)</div>
+          <div class="val mono" id="krad">—</div>
+          <div class="hint" id="kradu">N·mm / rad</div>
+        </div>
+        <div class="box">
+          <div class="label">Torque at θ</div>
+          <div class="val mono" id="M">—</div>
+          <div class="hint" id="Mu">N·mm</div>
+        </div>
+        <div class="box">
+          <div class="label">Bending stress (inner fiber)</div>
+          <div class="val mono" id="stress">—</div>
+          <div class="hint" id="stressu">MPa (uses Wahl K<sub>i</sub>)</div>
+        </div>
+      </div>
+      <div style="margin-top:12px" class="hint">
+        Notes:
+        <ul>
+          <li>Recommended spring index C≈4–12. Outside this, manufacturability & stress rise issues may occur.</li>
+          <li>Arms can add noticeable deflection for long legs; this tool models coil deflection only.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 2D CAD Viewer -->
+    <section class="card wide">
+      <h2>2D CAD Viewer (plan view)</h2>
+      <div id="viewer">
+        <div class="toolbar">
+          <button id="fitBtn" title="Zoom to fit">Fit</button>
+          <button id="exportBtn" title="Export SVG">Export SVG</button>
+        </div>
+        <div class="legend">Drag = pan • Wheel = zoom • Dimensions shown: ⌀OD, ⌀ID, d, a₁, a₂</div>
+        <!-- SVG is injected here -->
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Built for quick sizing. Validate critical designs per SMI/handbook methods and consider fatigue, set, tolerances, and arm deflection.
+  </footer>
+
+<script>
+(function(){
+  // ===== State & elements =====
+  const state = {
+    unit: 'si', // 'si' or 'imp'
+    // base (SI-like): mm, GPa, N·mm, MPa
+    d: 1.2, D: 12, N: 8, E: 206, theta: 90, torqueOverride: NaN,
+    a1: NaN, a2: NaN, pitch: NaN, thetaVis: 0
+  };
+
+  const els = {
+    d: d('#d'), D: d('#D'), N: d('#N'), E: d('#E'),
+    theta: d('#theta'), torqueIn: d('#torqueIn'),
+    material: d('#material'), unitButtons: d('#unitButtons'),
+    ODin: d('#ODin'), IDin: d('#IDin'),
+    toDfromOD: d('#toDfromOD'), toDfromID: d('#toDfromID'),
+    a1: d('#a1'), a2: d('#a2'), pitch: d('#pitch'), thetaVis: d('#thetaVis'),
+    C: d('#C'), CWarn: d('#CWarn'), k360: d('#k360'), kdeg: d('#kdeg'), krad: d('#krad'),
+    k360u: d('#k360u'), kdegu: d('#kdegu'), kradu: d('#kradu'),
+    M: d('#M'), Mu: d('#Mu'), stress: d('#stress'), stressu: d('#stressu'),
+    dUnit: d('#dUnit'), DUnit: d('#DUnit'), EUnit: d('#EUnit'), MUnit: d('#MUnit'),
+    a1Unit: d('#a1Unit'), a2Unit: d('#a2Unit'), pitchUnit: d('#pitchUnit'),
+    viewer: d('#viewer'), fitBtn: d('#fitBtn'), exportBtn: d('#exportBtn')
+  };
+
+  function d(q){ return document.querySelector(q); }
+
+  const conv = {
+    mm_per_in: 25.4,
+    Nmm_per_lbfin: 112.984829,
+    MPa_per_ksi: 6.894757,
+    GPa_per_Mpsi: 6.894757,
+  };
+
+  const materials = {
+    music: 206, stainless: 186, oiltempered: 206, phosbronze: 98, beryllium: 127
+  };
+
+  // ===== Formatting =====
+  function fmt(x, digits=3){
+    if(!isFinite(x)) return '—';
+    const a=Math.abs(x);
+    return (a>=10000||(a>0&&a<0.01)) ? x.toExponential(3) : x.toFixed(digits);
+  }
+
+  // ===== Calculator =====
+  function Ki(C){ if(!isFinite(C)||C<=1) return NaN; return (4*C*C - C - 1) / (4*C*(C-1)); }
+  function KiApprox(C){ return (4*C - 1)/(4*C - 4); }
+  function compute(){
+    const {d:Dd, D:DD, N:NN, E:EE, theta:Tt} = state;
+    const ok = [Dd,DD,NN,EE].every(v=>isFinite(v) && v>0);
+    let C=NaN,k360=NaN,kdeg=NaN,krad=NaN,M=NaN,sigma=NaN, Kii=NaN;
+
+    if(ok){
+      C = DD/Dd;
+      const E_MPa = EE*1000;
+      k360 = (E_MPa*Math.pow(Dd,4))/(10.8*DD*NN);
+      kdeg = k360/360;
+      krad = k360/(2*Math.PI);
+      if(isFinite(state.torqueOverride)) M = state.torqueOverride;
+      else if(isFinite(Tt)) M = kdeg*Tt;
+      if(isFinite(M)){
+        Kii = Ki(C); if(!isFinite(Kii)) Kii = KiApprox(C);
+        sigma = Kii*(32*M)/(Math.PI*Math.pow(Dd,3));
+      }
+    }
+
+    // Present with unit conversions
+    const rateUnit = v=> state.unit==='si'?v:v/conv.Nmm_per_lbfin;
+    const Mdisp = v=> state.unit==='si'?v:v/conv.Nmm_per_lbfin;
+    const Sdisp = v=> state.unit==='si'?v:v/conv.MPa_per_ksi;
+
+    els.C.textContent = fmt(C);
+    els.CWarn.textContent = '';
+    if(isFinite(C)){
+      els.CWarn.innerHTML = (C>=4 && C<=12) ? '<span class="badge good">recommended range</span>'
+        : (C>2.5 && C<20) ? '<span class="badge warn">check manufacturability & stress</span>'
+        : '<span class="badge bad">outside typical practice</span>';
+    }
+    els.k360.textContent = fmt(rateUnit(k360));
+    els.kdeg.textContent = fmt(rateUnit(kdeg));
+    els.krad.textContent = fmt(rateUnit(krad));
+    els.M.textContent = fmt(Mdisp(M));
+    els.stress.textContent = fmt(Sdisp(sigma));
+    els.stressu.textContent = state.unit==='si' ? 'MPa (uses Wahl K_i)' : 'ksi (uses Wahl K_i)';
+
+    // defaults for drawing
+    const a1 = isFinite(state.a1)?state.a1:1.5*state.D;
+    const a2 = isFinite(state.a2)?state.a2:1.5*state.D;
+    const pitch = isFinite(state.pitch)?state.pitch:0.2*state.d;
+    draw2D({ d: state.d, D: state.D, a1, a2, thetaVis: state.thetaVis||0, pitch });
+  }
+
+  // ===== Inputs & units =====
+  function setUnits(unit){
+    state.unit = unit;
+    const L = unit==='si'?'mm':'in';
+    els.dUnit.textContent = els.DUnit.textContent = els.a1Unit.textContent = els.a2Unit.textContent = L;
+    els.EUnit.textContent = unit==='si'?'GPa':'Mpsi';
+    els.MUnit.textContent = unit==='si'?'N·mm':'lbf·in';
+    els.pitchUnit.textContent = unit==='si'?'mm/turn':'in/turn';
+    els.k360u.textContent = unit==='si'?'N·mm / turn':'lbf·in / turn';
+    els.kdegu.textContent = unit==='si'?'N·mm / deg':'lbf·in / deg';
+    els.kradu.textContent = unit==='si'?'N·mm / rad':'lbf·in / rad';
+
+    // re-interpret current inputs into SI base
+    const toSIlen = L=> unit==='si'?L:L*conv.mm_per_in;
+    const EtoSI  = E=> unit==='si'?E:E*conv.GPa_per_Mpsi;
+    const MtoSI  = M=> unit==='si'?M:M*conv.Nmm_per_lbfin;
+
+    const v = readInputsDisplayed();
+    if(isFinite(v.d)) state.d = toSIlen(v.d);
+    if(isFinite(v.D)) state.D = toSIlen(v.D);
+    if(isFinite(v.N)) state.N = v.N;
+    if(isFinite(v.E)) state.E = EtoSI(v.E);
+    if(isFinite(v.theta)) state.theta = v.theta;
+    if(isFinite(v.torqueIn)) state.torqueOverride = MtoSI(v.torqueIn);
+    if(isFinite(v.a1)) state.a1 = toSIlen(v.a1);
+    if(isFinite(v.a2)) state.a2 = toSIlen(v.a2);
+    if(isFinite(v.pitch)) state.pitch = toSIlen(v.pitch);
+    if(isFinite(v.thetaVis)) state.thetaVis = v.thetaVis;
+    paintInputs(); compute();
+  }
+
+  function readInputsDisplayed(){
+    const num = el => parseFloat(el.value);
+    return {
+      d: num(els.d), D: num(els.D), N: num(els.N), E: num(els.E),
+      theta: num(els.theta), torqueIn: num(els.torqueIn),
+      a1: num(els.a1), a2: num(els.a2), pitch: num(els.pitch), thetaVis: num(els.thetaVis)
+    };
+  }
+
+  function paintInputs(){
+    const fromSIlen = mm => state.unit==='si'?mm:mm/conv.mm_per_in;
+    const fromSIE = GPa => state.unit==='si'?GPa:GPa/conv.GPa_per_Mpsi;
+    const fromSIM = Nmm => state.unit==='si'?Nmm:Nmm/conv.Nmm_per_lbfin;
+
+    if(isFinite(state.d)) els.d.value = +fromSIlen(state.d).toPrecision(10);
+    if(isFinite(state.D)) els.D.value = +fromSIlen(state.D).toPrecision(10);
+    if(isFinite(state.N)) els.N.value = state.N;
+    if(isFinite(state.E)) els.E.value = +fromSIE(state.E).toPrecision(10);
+    if(isFinite(state.theta)) els.theta.value = state.theta;
+    if(isFinite(state.torqueOverride)) els.torqueIn.value = +fromSIM(state.torqueOverride).toPrecision(10);
+    if(isFinite(state.a1)) els.a1.value = +fromSIlen(state.a1).toPrecision(10);
+    if(isFinite(state.a2)) els.a2.value = +fromSIlen(state.a2).toPrecision(10);
+    if(isFinite(state.pitch)) els.pitch.value = +fromSIlen(state.pitch).toPrecision(10);
+    els.thetaVis.value = state.thetaVis || '';
+  }
+
+  // wiring
+  els.unitButtons.addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    els.unitButtons.querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); setUnits(b.dataset.unit);
+  });
+  function wireLen(el, assign){ ['input','change'].forEach(ev=> el.addEventListener(ev, ()=>{ const v=parseFloat(el.value); if(!isFinite(v))return; assign(state.unit==='si'?v:v*conv.mm_per_in); compute(); })); }
+  function wireNum(el, assign){ ['input','change'].forEach(ev=> el.addEventListener(ev, ()=>{ const v=parseFloat(el.value); if(isFinite(v)) { assign(v); compute(); } })); }
+
+  wireLen(els.d, v=> state.d=v);
+  wireLen(els.D, v=> state.D=v);
+  wireNum(els.N, v=> state.N=v);
+  wireNum(els.theta, v=> state.theta=v);
+  ['input','change'].forEach(ev=>{
+    els.torqueIn.addEventListener(ev, ()=>{ const v=parseFloat(els.torqueIn.value); state.torqueOverride = isFinite(v)? (state.unit==='si'?v:v*conv.Nmm_per_lbfin) : NaN; compute(); });
+    els.E.addEventListener(ev, ()=>{ const v=parseFloat(els.E.value); if(isFinite(v)){ state.E = (state.unit==='si')?v:v*conv.GPa_per_Mpsi; els.material.value='custom'; compute(); }});
+  });
+  wireLen(els.a1, v=> state.a1=v);
+  wireLen(els.a2, v=> state.a2=v);
+  wireLen(els.pitch, v=> state.pitch=v);
+  wireNum(els.thetaVis, v=> state.thetaVis=v);
+
+  els.material.addEventListener('change', e=>{ const m=e.target.value; if(m!=='custom'){ state.E = materials[m]; paintInputs(); compute(); }});
+
+  els.toDfromOD.addEventListener('click', ()=>{
+    const od = parseFloat(els.ODin.value); if(!isFinite(od)||!isFinite(state.d)) return;
+    state.D = (state.unit==='si'?od:od*conv.mm_per_in) - state.d; paintInputs(); compute();
+  });
+  els.toDfromID.addEventListener('click', ()=>{
+    const iv = parseFloat(els.IDin.value); if(!isFinite(iv)||!isFinite(state.d)) return;
+    state.D = (state.unit==='si'?iv:iv*conv.mm_per_in) + state.d; paintInputs(); compute();
+  });
+
+  // Defaults for undefined inputs
+  state.a1 = 1.5*state.D; state.a2 = 1.5*state.D; state.pitch = 0.2*state.d;
+
+  // ===== 2D CAD (SVG) =====
+  const viewer = els.viewer;
+  let svg, gWorld, gGrid, gDims, gText;
+  let view = { s: 4, tx: 0, ty: 0 }; // screen pixels per mm scale (applied inside SVG transform), translation in px
+  initSVG();
+
+  function initSVG(){
+    // create SVG
+    svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('width','100%'); svg.setAttribute('height','100%');
+    svg.setAttribute('xmlns','http://www.w3.org/2000/svg');
+    svg.style.cursor = 'grab';
+    viewer.appendChild(svg);
+
+    // defs (arrowheads)
+    const defs = elNS('defs');
+    defs.appendChild(makeArrow('dimArrow', '#8aa0ff'));
+    svg.appendChild(defs);
+
+    // groups
+    gGrid = elNS('g'); gGrid.setAttribute('data-layer','grid');
+    gWorld = elNS('g'); gWorld.setAttribute('data-layer','world'); // transformed (y up)
+    gDims = elNS('g'); gDims.setAttribute('data-layer','dims'); // in world space
+    gText = elNS('g'); gText.setAttribute('data-layer','text'); // screen-space text overlays
+
+    svg.appendChild(gGrid);
+    svg.appendChild(gWorld);
+    svg.appendChild(gDims);
+    svg.appendChild(gText);
+
+    applyTransform();
+
+    // interactions
+    let panning=false, last={x:0,y:0};
+    svg.addEventListener('pointerdown', e=>{ panning=true; last.x=e.clientX; last.y=e.clientY; svg.setPointerCapture(e.pointerId); svg.style.cursor='grabbing'; });
+    svg.addEventListener('pointermove', e=>{
+      if(!panning) return;
+      const dx=e.clientX-last.x, dy=e.clientY-last.y; last.x=e.clientX; last.y=e.clientY;
+      view.tx += dx; view.ty += dy; applyTransform();
+    });
+    svg.addEventListener('pointerup', e=>{ panning=false; svg.releasePointerCapture(e.pointerId); svg.style.cursor='grab'; });
+    svg.addEventListener('wheel', e=>{
+      e.preventDefault();
+      const factor = (e.deltaY<0)? 1.1 : 0.9;
+      zoomAt(factor, e.clientX, e.clientY);
+    }, { passive:false });
+
+    // buttons
+    els.fitBtn.addEventListener('click', zoomToFit);
+    els.exportBtn.addEventListener('click', exportSVG);
+  }
+
+  function elNS(name){ return document.createElementNS('http://www.w3.org/2000/svg', name); }
+  function makeArrow(id, color){
+    const m = elNS('marker');
+    m.setAttribute('id', id);
+    m.setAttribute('markerWidth','8'); m.setAttribute('markerHeight','8');
+    m.setAttribute('refX','8'); m.setAttribute('refY','4');
+    m.setAttribute('orient','auto'); m.setAttribute('markerUnits','strokeWidth');
+    const path = elNS('path');
+    path.setAttribute('d','M0,0 L8,4 L0,8 z'); path.setAttribute('fill', color);
+    m.appendChild(path); return m;
+  }
+
+  function applyTransform(){
+    // world group: y-up -> use scale(s,-s) and translate
+    gWorld.setAttribute('transform', `translate(${view.tx},${view.ty}) scale(${view.s},${-view.s})`);
+    gDims.setAttribute('transform', `translate(${view.tx},${view.ty}) scale(${view.s},${-view.s})`);
+    drawGrid();
+  }
+
+  function screenToWorld(px, py){
+    const CTM = { s: view.s, tx: view.tx, ty: view.ty };
+    const x = (px - CTM.tx) / CTM.s;
+    const y = - (py - CTM.ty) / CTM.s;
+    return {x,y};
+  }
+  function zoomAt(factor, clientX, clientY){
+    const rect = svg.getBoundingClientRect();
+    const px = clientX - rect.left, py = clientY - rect.top;
+    const w = screenToWorld(px,py);
+    const sNew = Math.min(200, Math.max(0.2, view.s*factor));
+    view.tx = px - sNew * w.x;
+    view.ty = py + sNew * w.y;
+    view.s = sNew;
+    applyTransform();
+  }
+
+  function drawGrid(){
+    // compute visible world rect
+    const rect = svg.getBoundingClientRect();
+    const w0 = screenToWorld(0, rect.height);
+    const w1 = screenToWorld(rect.width, 0);
+    const xMin = Math.min(w0.x, w1.x), xMax = Math.max(w0.x, w1.x);
+    const yMin = Math.min(w0.y, w1.y), yMax = Math.max(w0.y, w1.y);
+
+    const step = niceStep((xMax-xMin), 12); // about 12 lines across
+    const bold = step*5;
+
+    gGrid.innerHTML='';
+    const bg = elNS('rect'); bg.setAttribute('x','0'); bg.setAttribute('y','0'); bg.setAttribute('width','100%'); bg.setAttribute('height','100%'); bg.setAttribute('fill','none');
+    gGrid.appendChild(bg);
+
+    // grid lines
+    for(let x=Math.floor(xMin/step)*step; x<=xMax; x+=step){
+      const line = elNS('line');
+      line.setAttribute('x1', x); line.setAttribute('y1', yMin);
+      line.setAttribute('x2', x); line.setAttribute('y2', yMax);
+      const isBold = Math.abs(roundTo(x, bold)) % bold < 1e-6;
+      styleWorld(line, { stroke: isBold? 'var(--gridBold)':'var(--grid)', width: isBold? 0.35: 0.2 });
+      gGrid.appendChild(line);
+    }
+    for(let y=Math.floor(yMin/step)*step; y<=yMax; y+=step){
+      const line = elNS('line');
+      line.setAttribute('x1', xMin); line.setAttribute('y1', y);
+      line.setAttribute('x2', xMax); line.setAttribute('y2', y);
+      const isBold = Math.abs(roundTo(y, bold)) % bold < 1e-6;
+      styleWorld(line, { stroke: isBold? 'var(--gridBold)':'var(--grid)', width: isBold? 0.35: 0.2 });
+      gGrid.appendChild(line);
+    }
+  }
+  function niceStep(span, targetLines){
+    const raw = span/targetLines;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw||1)));
+    const norm = raw/mag;
+    let step = mag;
+    if(norm<1.5) step = 1*mag;
+    else if(norm<3.5) step = 2*mag;
+    else if(norm<7.5) step = 5*mag;
+    else step = 10*mag;
+    return step;
+  }
+  function roundTo(val, step){ return Math.round(val/step)*step; }
+  function styleWorld(el, { stroke='#3b4157', width=0.25, fill='none' }){
+    el.setAttribute('stroke', stroke);
+    el.setAttribute('stroke-width', width);
+    el.setAttribute('fill', fill);
+  }
+
+  // Main drawing
+  function draw2D({d, D, a1, a2, thetaVis}){
+    gWorld.innerHTML=''; gDims.innerHTML=''; gText.innerHTML='';
+
+    const rMean = Math.max(0, D/2);
+    const R_o = rMean + d/2;
+    const R_i = Math.max(0, rMean - d/2);
+
+    // Coil ring (stroke width = d)
+    const coil = elNS('circle');
+    coil.setAttribute('cx',0); coil.setAttribute('cy',0); coil.setAttribute('r', rMean);
+    styleWorld(coil, { stroke:'#cad3ff', width: d, fill:'none' });
+    coil.setAttribute('stroke-linecap','butt');
+    gWorld.appendChild(coil);
+
+    // Arms (two tangents). Slight angular offset to separate anchors visually.
+    const eps = (rMean>0.0001)? Math.min(0.5, d/(2*rMean)) : 0; // radians
+    const a0 = -eps, a1ang = +eps;
+
+    const t0 = normVec(-Math.sin(a0),  Math.cos(a0)); // tangent at a0
+    const t1 = normVec(-Math.sin(a1ang), Math.cos(a1ang));
+    const rv = deg2rad(thetaVis||0);
+    const t1r = rot2D(t1.x, t1.y, rv);
+
+    const p0 = { x: rMean*Math.cos(a0),     y: rMean*Math.sin(a0) };
+    const p1 = { x: rMean*Math.cos(a1ang),  y: rMean*Math.sin(a1ang) };
+
+    const arm1 = elNS('line');
+    arm1.setAttribute('x1', p0.x); arm1.setAttribute('y1', p0.y);
+    arm1.setAttribute('x2', p0.x + t0.x*a1); arm1.setAttribute('y2', p0.y + t0.y*a1);
+    styleWorld(arm1, { stroke:'#9ce3c4', width:d, fill:'none' });
+    arm1.setAttribute('stroke-linecap','round');
+
+    const arm2 = elNS('line');
+    arm2.setAttribute('x1', p1.x); arm2.setAttribute('y1', p1.y);
+    arm2.setAttribute('x2', p1.x + t1r.x*a2); arm2.setAttribute('y2', p1.y + t1r.y*a2);
+    styleWorld(arm2, { stroke:'#9ce3c4', width:d, fill:'none' });
+    arm2.setAttribute('stroke-linecap','round');
+
+    gWorld.appendChild(arm1); gWorld.appendChild(arm2);
+
+    // Dimensions (OD, ID, d, a1, a2)
+    const colorDim = '#8aa0ff';
+    const txtColor = '#cfd8e7';
+    const unitLen = (x)=> state.unit==='si'? x : (x/conv.mm_per_in);
+    const unitName = state.unit==='si' ? 'mm' : 'in';
+
+    // OD & ID dims placed above/below center
+    dimDiameter( R_o*2,  R_o + 0.6*Math.max(d, R_o*0.08), +1);
+    dimDiameter( Math.max(0,R_i*2), -R_o - 0.6*Math.max(d, R_o*0.08), -1);
+    // Wire diameter on right
+    dimLinear({x:R_o+Math.max(d*1.5,4), y:-d}, {x:R_o+Math.max(d*1.5,4), y:+d}, {off: rMean*0.6, label:`d = ${fmt(unitLen(d),3)} ${unitName}`});
+    // Arm lengths along their direction
+    dimAlong(p0, {x:p0.x + t0.x*a1, y:p0.y + t0.y*a1},  d*2, `a₁ = ${fmt(unitLen(a1),3)} ${unitName}`);
+    dimAlong(p1, {x:p1.x + t1r.x*a2, y:p1.y + t1r.y*a2}, d*2, `a₂ = ${fmt(unitLen(a2),3)} ${unitName}`);
+
+    function dimDiameter(val, yOffset, side){
+      const label = `⌀ ${fmt(unitLen(val),3)} ${unitName}`;
+      // draw across horizontal at y=yOffset
+      const ext = R_o + Math.max(d*1.2, 4);
+      const x1 = -ext, x2 = +ext, y = yOffset;
+      const dim = elNS('line'); dim.setAttribute('x1', x1); dim.setAttribute('y1', y); dim.setAttribute('x2', x2); dim.setAttribute('y2', y);
+      styleWorld(dim, { stroke: colorDim, width: 0.6 });
+      dim.setAttribute('marker-start','url(#dimArrow)'); dim.setAttribute('marker-end','url(#dimArrow)');
+      gDims.appendChild(dim);
+      // extension lines
+      const extL1 = elNS('line'); extL1.setAttribute('x1', -R_o); extL1.setAttribute('y1', y); extL1.setAttribute('x2', -R_o); extL1.setAttribute('y2', 0);
+      styleWorld(extL1, { stroke: colorDim, width: 0.35 });
+      const extL2 = elNS('line'); extL2.setAttribute('x1', +R_o); extL2.setAttribute('y1', y); extL2.setAttribute('x2', +R_o); extL2.setAttribute('y2', 0);
+      styleWorld(extL2, { stroke: colorDim, width: 0.35 });
+      gDims.appendChild(extL1); gDims.appendChild(extL2);
+      addScreenText(midToScreen(x1,x2,y), y, label, txtColor);
+    }
+
+    function dimLinear(pA, pB, opts){
+      const {off=5, label=''} = opts||{};
+      const dir = normVec(pB.x-pA.x, pB.y-pA.y);
+      const n = {x:-dir.y, y:dir.x};
+      const a = {x:pA.x + n.x*off, y:pA.y + n.y*off};
+      const b = {x:pB.x + n.x*off, y:pB.y + n.y*off};
+      const L = elNS('line');
+      L.setAttribute('x1', a.x); L.setAttribute('y1', a.y); L.setAttribute('x2', b.x); L.setAttribute('y2', b.y);
+      styleWorld(L, { stroke: colorDim, width: 0.6 });
+      L.setAttribute('marker-start','url(#dimArrow)'); L.setAttribute('marker-end','url(#dimArrow)');
+      gDims.appendChild(L);
+      // extension ticks
+      const t1 = elNS('line'); t1.setAttribute('x1', pA.x); t1.setAttribute('y1', pA.y); t1.setAttribute('x2', a.x); t1.setAttribute('y2', a.y); styleWorld(t1,{ stroke: colorDim, width:0.35 }); gDims.appendChild(t1);
+      const t2 = elNS('line'); t2.setAttribute('x1', pB.x); t2.setAttribute('y1', pB.y); t2.setAttribute('x2', b.x); t2.setAttribute('y2', b.y); styleWorld(t2,{ stroke: colorDim, width:0.35 }); gDims.appendChild(t2);
+      if(label){
+        const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+        addScreenText(worldToScreen(mid.x, mid.y).x, worldToScreen(mid.x, mid.y).y, label, txtColor, true);
+      }
+    }
+
+    function dimAlong(pA, pB, offset, label){
+      dimLinear(pA, pB, { off: offset, label });
+    }
+
+    // zoom to fit on first draw or when geometry changes a lot
+    zoomToFit();
+  }
+
+  function normVec(x,y){ const L=Math.hypot(x,y)||1; return {x:x/L, y:y/L}; }
+  function rot2D(x,y,ang){ const c=Math.cos(ang), s=Math.sin(ang); return {x:x*c - y*s, y:x*s + y*c}; }
+  function deg2rad(a){ return a*Math.PI/180; }
+
+  function worldToScreen(x,y){ return { x: view.tx + view.s*x, y: view.ty - view.s*y }; }
+  function midToScreen(x1,x2,y){ return (view.tx + view.s*((x1+x2)/2)); }
+  function addScreenText(px, py, text, color='#cfd8e7', center=false){
+    const t = elNS('text');
+    t.textContent = text;
+    t.setAttribute('x', px);
+    t.setAttribute('y', py - 6); // nudge up a bit
+    t.setAttribute('fill', color);
+    t.setAttribute('font-size','12');
+    t.setAttribute('font-family','system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif');
+    t.setAttribute('paint-order','stroke');
+    t.setAttribute('stroke','rgba(11,12,15,0.8)');
+    t.setAttribute('stroke-width','3');
+    if(center){ t.setAttribute('text-anchor','middle'); }
+    gText.appendChild(t);
+  }
+
+  function geometryBounds(){
+    const d = state.d, D = state.D;
+    const rMean = Math.max(0, D/2);
+    const R_o = rMean + d/2;
+    const eps = (rMean>0.0001)? Math.min(0.5, d/(2*rMean)) : 0;
+    const a0=-eps, a1ang=+eps;
+    const t0=normVec(-Math.sin(a0), Math.cos(a0));
+    const t1=rot2D( normVec(-Math.sin(a1ang), Math.cos(a1ang)).x, normVec(-Math.sin(a1ang), Math.cos(a1ang)).y, deg2rad(state.thetaVis||0));
+
+    const a1len = isFinite(state.a1)?state.a1:1.5*D;
+    const a2len = isFinite(state.a2)?state.a2:1.5*D;
+    const p0 = { x:rMean*Math.cos(a0), y:rMean*Math.sin(a0) };
+    const p1 = { x:rMean*Math.cos(a1ang), y:rMean*Math.sin(a1ang) };
+    const end1 = { x: p0.x + t0.x*a1len, y: p0.y + t0.y*a1len };
+    const end2 = { x: p1.x + t1.x*a2len, y: p1.y + t1.y*a2len };
+
+    const minX = Math.min(-R_o, p0.x, p1.x, end1.x, end2.x) - state.d*1.5;
+    const maxX = Math.max( R_o, p0.x, p1.x, end1.x, end2.x) + state.d*1.5;
+    const minY = Math.min(-R_o, p0.y, p1.y, end1.y, end2.y) - state.d*1.5;
+    const maxY = Math.max( R_o, p0.y, p1.y, end1.y, end2.y) + state.d*1.5;
+    return { minX, minY, maxX, maxY };
+  }
+
+  function zoomToFit(){
+    const bounds = geometryBounds();
+    const rect = svg.getBoundingClientRect();
+    const w = bounds.maxX - bounds.minX;
+    const h = bounds.maxY - bounds.minY;
+    const marginPx = 40;
+    const sX = (rect.width  - marginPx*2) / w;
+    const sY = (rect.height - marginPx*2) / h;
+    const s = Math.max(0.2, Math.min(200, Math.min(sX, sY)));
+    const cx = (bounds.minX + bounds.maxX)/2;
+    const cy = (bounds.minY + bounds.maxY)/2;
+    view.s = s;
+    view.tx = rect.width/2  - s*cx;
+    view.ty = rect.height/2 + s*cy;
+    applyTransform();
+  }
+
+  function exportSVG(){
+    // clone current SVG as standalone
+    const clone = svg.cloneNode(true);
+    // strip interactive cursor style
+    clone.removeAttribute('style');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n` + new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([xml], {type:'image/svg+xml'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const name = `torsion_spring_${Date.now()}.svg`;
+    a.href = url; a.download = name; a.click();
+    setTimeout(()=> URL.revokeObjectURL(url), 2000);
+  }
+
+  // ===== Kickoff =====
+  compute();
+
+})();
+</script>
+</body>
+</html>
